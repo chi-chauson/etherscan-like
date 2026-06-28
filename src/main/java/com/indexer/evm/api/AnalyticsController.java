@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * Analytics / Stats endpoints — served by Snowflake in production.
  * Returns stub data until Snowflake integration is wired in.
- *
+ * <p>
  * Integration point: replace each method body with a SnowflakeService call
  * that reads from pre-aggregated summary tables refreshed on a schedule.
  */
@@ -27,10 +27,10 @@ public class AnalyticsController {
     public ResponseEntity<ApiResponse<?>> nativeSupply(@PathVariable String chain) {
         chainRegistry.requireBySlug(chain);
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
-            "chain",   chain,
-            "supply",  "120000000000000000000000000",  // 120M ETH in Wei
-            "unit",    "wei",
-            "note",    "Stub — integrate Snowflake daily_stats for accurate supply"
+                "chain", chain,
+                "supply", "120000000000000000000000000",  // 120M ETH in Wei
+                "unit", "wei",
+                "note", "Stub — integrate Snowflake daily_stats for accurate supply"
         )));
     }
 
@@ -38,12 +38,12 @@ public class AnalyticsController {
     public ResponseEntity<ApiResponse<?>> nativeSupplyDetailed(@PathVariable String chain) {
         chainRegistry.requireBySlug(chain);
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
-            "chain",         chain,
-            "totalSupply",   "120000000000000000000000000",
-            "staked",        "30000000000000000000000000",
-            "burnt",         "3000000000000000000000000",
-            "withdrawn",     "0",
-            "note",          "Stub — integrate Snowflake for accurate breakdown"
+                "chain", chain,
+                "totalSupply", "120000000000000000000000000",
+                "staked", "30000000000000000000000000",
+                "burnt", "3000000000000000000000000",
+                "withdrawn", "0",
+                "note", "Stub — integrate Snowflake for accurate breakdown"
         )));
     }
 
@@ -51,10 +51,10 @@ public class AnalyticsController {
     public ResponseEntity<ApiResponse<?>> price(@PathVariable String chain) {
         chainRegistry.requireBySlug(chain);
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
-            "chain",    chain,
-            "price",    null,
-            "currency", "USD",
-            "note",     "Off-chain price feed not integrated. Wire CoinGecko/CMP or DEX oracle."
+                "chain", chain,
+                "price", null,
+                "currency", "USD",
+                "note", "Off-chain price feed not integrated. Wire CoinGecko/CMP or DEX oracle."
         )));
     }
 
@@ -105,11 +105,11 @@ public class AnalyticsController {
 
     private ResponseEntity<ApiResponse<?>> stubTimeSeries(String metric, String from, String to) {
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
-            "metric", metric,
-            "from",   from != null ? from : "",
-            "to",     to   != null ? to   : "",
-            "data",   List.of(),
-            "note",   "Stub — integrate Snowflake pre-aggregated summary tables"
+                "metric", metric,
+                "from", from != null ? from : "",
+                "to", to != null ? to : "",
+                "data", List.of(),
+                "note", "Stub — integrate Snowflake pre-aggregated summary tables"
         )));
     }
 }

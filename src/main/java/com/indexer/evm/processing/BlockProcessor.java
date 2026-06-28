@@ -2,9 +2,21 @@ package com.indexer.evm.processing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.indexer.config.KafkaTopics;
-import com.indexer.evm.domain.*;
-import com.indexer.evm.ingestion.IngestKafkaProducer.*;
-import com.indexer.evm.repository.*;
+import com.indexer.evm.domain.EvmBlock;
+import com.indexer.evm.domain.EvmInternalTx;
+import com.indexer.evm.domain.EvmLog;
+import com.indexer.evm.domain.EvmTransaction;
+import com.indexer.evm.domain.NativeBalance;
+import com.indexer.evm.ingestion.IngestKafkaProducer.IngestedBlockEvent;
+import com.indexer.evm.ingestion.IngestKafkaProducer.IngestedLogEvent;
+import com.indexer.evm.ingestion.IngestKafkaProducer.IngestedTraceEvent;
+import com.indexer.evm.ingestion.IngestKafkaProducer.IngestedTxEvent;
+import com.indexer.evm.repository.BlockRepository;
+import com.indexer.evm.repository.InternalTxRepository;
+import com.indexer.evm.repository.LogRepository;
+import com.indexer.evm.repository.NativeBalanceRepository;
+import com.indexer.evm.repository.OutboxRepository;
+import com.indexer.evm.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -15,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigInteger;
 import java.time.Instant;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -186,20 +199,24 @@ public class BlockProcessor {
 
     private void enqueueBlockEvent(EvmBlock block) {
         try {
-            var payload = objectMapper.writeValueAsString(java.util.Map.of(
-                "eventId",    UUID.randomUUID().toString(),
-                "eventType",  "BLOCK_FINALIZED",
-                "chainId",    block.chainId(),
-                "blockNum",   block.blockNum(),
-                "blockHash",  block.blockHash(),
-                "parentHash", block.parentHash(),
-                "blockTime",  block.blockTime().toEpochMilli(),
-                "txCount",    block.txCount(),
-                "gasUsed",    block.gasUsed(),
-                "baseFeeWei", block.baseFeeWei() != null ? block.baseFeeWei().toString() : null,
-                "finality",   "confirmed",
-                "emittedAt",  Instant.now().toEpochMilli()
-            ));
+
+            // Map.of has a 10-pair limit and throws NPE on null values.
+            // HashMap safely handles the 12 fields and potential nulls (like baseFeeWei).
+            Map<String, Object> eventData = new HashMap<>();
+            eventData.put("eventId", UUID.randomUUID().toString());
+            eventData.put("eventType", "BLOCK_FINALIZED");
+            eventData.put("chainId", block.chainId());
+            eventData.put("blockNum", block.blockNum());
+            eventData.put("blockHash", block.blockHash());
+            eventData.put("parentHash", block.parentHash());
+            eventData.put("blockTime", block.blockTime().toEpochMilli());
+            eventData.put("txCount", block.txCount());
+            eventData.put("gasUsed", block.gasUsed());
+            eventData.put("baseFeeWei", block.baseFeeWei() != null ? block.baseFeeWei().toString() : null);
+            eventData.put("finality", "confirmed");
+            eventData.put("emittedAt", Instant.now().toEpochMilli());
+
+            var payload = objectMapper.writeValueAsString(eventData);
             outboxRepository.save(OutboxEntry.newEntry(
                 UUID.randomUUID().toString(), block.chainId(),
                 KafkaTopics.EVM_BLOCKS_V1,
@@ -213,13 +230,14 @@ public class BlockProcessor {
 
     private void enqueueReorgEvent(EvmBlock block) {
         try {
-            var payload = objectMapper.writeValueAsString(java.util.Map.of(
-                "eventId",  UUID.randomUUID().toString(),
-                "chainId",  block.chainId(),
-                "fromBlock", block.blockNum(),
-                "toBlock",   block.blockNum(),
-                "emittedAt", Instant.now().toEpochMilli()
-            ));
+
+            Map<String, Object> eventData = new HashMap<>();
+            eventData.put("eventId", UUID.randomUUID().toString());
+            eventData.put("chainId", block.chainId());
+            eventData.put("fromBlock", block.blockNum());
+            eventData.put("toBlock", block.blockNum());
+            eventData.put("emittedAt", Instant.now().toEpochMilli());
+            var payload = objectMapper.writeValueAsString(eventData);
             outboxRepository.save(OutboxEntry.newEntry(
                 UUID.randomUUID().toString(), block.chainId(),
                 KafkaTopics.EVM_REORGS_V1,
@@ -234,20 +252,23 @@ public class BlockProcessor {
     private void enqueueAddressActivityEvent(EvmTransaction tx, String address, String direction) {
         try {
             String counterparty = direction.equals("sent") ? tx.toAddr() : tx.fromAddr();
-            var payload = objectMapper.writeValueAsString(java.util.Map.of(
-                "eventId",      UUID.randomUUID().toString(),
-                "eventType",    direction.equals("sent") ? "TX_OUT" : "TX_IN",
-                "chainId",      tx.chainId(),
-                "address",      address,
-                "direction",    direction,
-                "txHash",       tx.txHash(),
-                "blockNum",     tx.blockNum(),
-                "counterparty", counterparty != null ? counterparty : "",
-                "valueWei",     tx.valueWei().toString(),
-                "status",       tx.status(),
-                "finality",     "confirmed",
-                "emittedAt",    Instant.now().toEpochMilli()
-            ));
+
+            Map<String, Object> eventData = new HashMap<>();
+            eventData.put("eventId", UUID.randomUUID().toString());
+            eventData.put("eventType", direction.equals("sent") ? "TX_OUT" : "TX_IN");
+            eventData.put("chainId", tx.chainId());
+            eventData.put("address", address);
+            eventData.put("direction", direction);
+            eventData.put("txHash", tx.txHash());
+            eventData.put("blockNum", tx.blockNum());
+            eventData.put("counterparty", counterparty != null ? counterparty : "");
+            eventData.put("valueWei", tx.valueWei().toString());
+            eventData.put("status", tx.status());
+            eventData.put("finality", "confirmed");
+            eventData.put("emittedAt", Instant.now().toEpochMilli());
+
+            var payload = objectMapper.writeValueAsString(eventData);
+
             outboxRepository.save(OutboxEntry.newEntry(
                 UUID.randomUUID().toString(), tx.chainId(),
                 KafkaTopics.EVM_ADDRESS_ACTIVITY_V1,
