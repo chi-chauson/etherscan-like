@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blockchain-indexer
+  namespace: blockchain-indexer
+  labels:
+    app: blockchain-indexer
+    app.kubernetes.io/name: blockchain-indexer
+    app.kubernetes.io/component: api-indexer
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: blockchain-indexer
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: blockchain-indexer
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
+    spec:
+      terminationGracePeriodSeconds: 60   # Kafka consumer needs time to finish in-flight
+
+      # Pod anti-affinity — spread across nodes for HA
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: blockchain-indexer
+                topologyKey: kubernetes.io/hostname
+
+      containers:
+        - name: blockchain-indexer
+          image: blockchain-indexer:0.1.0-SNAPSHOT
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
+
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+
+          envFrom:
+            - configMapRef:
+                name: blockchain-indexer-config
+            - secretRef:
+                name: blockchain-indexer-secrets
+
+          # Readiness: stop routing traffic until app is up and DB is connected
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+            successThreshold: 1
+            timeoutSeconds: 5
+
+          # Liveness: restart pod if app is deadlocked
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 3
+            timeoutSeconds: 5
+
+          # Startup probe: extra time for Flyway migrations on first boot
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 12   # 2 minutes total
+
+          lifecycle:
+            preStop:
+              exec:
+                # Allow k8s to finish routing current requests before shutdown
+                command: ["sh", "-c", "sleep 5"]

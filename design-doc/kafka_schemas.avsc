@@ -1,0 +1,148 @@
+// =====================================================================
+//  KAFKA MESSAGE SCHEMAS (Avro)
+//  Bus 1 (ingest.*)  = internal, carries provenance, unreconciled
+//  Bus 2 (evm.*.v1)  = external, clean public contract, reconciled
+// =====================================================================
+
+// ---------------------------------------------------------------------
+//  BUS 1 — INGESTION. Note `source` block: this is the provenance that
+//  must NEVER leak to clients. It's how the processor dedups/reconciles.
+// ---------------------------------------------------------------------
+{
+  "type": "record",
+  "namespace": "indexer.ingest",
+  "name": "IngestedBlock",
+  "fields": [
+    { "name": "chainId",      "type": "long" },
+    { "name": "blockNum",     "type": "long" },
+    { "name": "blockHash",    "type": "string" },
+    { "name": "parentHash",   "type": "string" },
+    { "name": "blockTime",    "type": "long", "logicalType": "timestamp-millis" },
+    { "name": "miner",        "type": ["null", "string"], "default": null },
+    { "name": "gasUsed",      "type": "long" },
+    { "name": "gasLimit",     "type": "long" },
+    { "name": "baseFeeWei",   "type": ["null", "string"], "default": null },
+    { "name": "txCount",      "type": "int" },
+    // ---- provenance (Bus 1 only) ----
+    { "name": "source", "type": {
+        "type": "record", "name": "SourceMeta",
+        "fields": [
+          { "name": "provider",    "type": "string" },   // alchemy/quicknode/blockdaemon
+          { "name": "ingestedAt",  "type": "long", "logicalType": "timestamp-millis" },
+          { "name": "confidence",  "type": "string", "default": "tip" } // tip/safe/finalized
+        ]
+      }
+    }
+  ]
+}
+
+{
+  "type": "record",
+  "namespace": "indexer.ingest",
+  "name": "IngestedTransaction",
+  "fields": [
+    { "name": "chainId",      "type": "long" },
+    { "name": "txHash",       "type": "string" },
+    { "name": "blockNum",     "type": "long" },
+    { "name": "blockHash",    "type": "string" },
+    { "name": "txIndex",      "type": "int" },
+    { "name": "from",         "type": "string" },
+    { "name": "to",           "type": ["null", "string"], "default": null },
+    { "name": "valueWei",     "type": "string" },
+    { "name": "gas",          "type": "long" },
+    { "name": "gasPriceWei",  "type": ["null", "string"], "default": null },
+    { "name": "gasUsed",      "type": ["null", "long"], "default": null },
+    { "name": "nonce",        "type": "long" },
+    { "name": "status",       "type": ["null", "int"], "default": null },
+    { "name": "txType",       "type": "int", "default": 0 },
+    { "name": "input",        "type": ["null", "string"], "default": null },
+    { "name": "methodId",     "type": ["null", "string"], "default": null },
+    { "name": "source",       "type": "indexer.ingest.SourceMeta" }
+  ]
+}
+
+// (IngestedLog, IngestedTrace follow the same shape: raw normalized
+//  fields + the SourceMeta provenance block.)
+
+// ---------------------------------------------------------------------
+//  BUS 2 — DISTRIBUTION. Clean public contract. NO provenance.
+//  Carries finality + an eventId for client-side idempotency.
+//  `.v1` in topic name; schema evolves additively under registry.
+// ---------------------------------------------------------------------
+{
+  "type": "record",
+  "namespace": "indexer.events",
+  "name": "BlockEvent",
+  "doc": "Emitted once per canonical block, after reconciliation.",
+  "fields": [
+    { "name": "eventId",    "type": "string" },         // uuid, client dedup key
+    { "name": "eventType",  "type": "string" },         // BLOCK_FINALIZED
+    { "name": "chainId",    "type": "long" },
+    { "name": "blockNum",   "type": "long" },
+    { "name": "blockHash",  "type": "string" },
+    { "name": "parentHash", "type": "string" },
+    { "name": "blockTime",  "type": "long", "logicalType": "timestamp-millis" },
+    { "name": "txCount",    "type": "int" },
+    { "name": "gasUsed",    "type": "long" },
+    { "name": "baseFeeWei", "type": ["null", "string"], "default": null },
+    { "name": "finality",   "type": "string" },         // confirmed/finalized
+    { "name": "emittedAt",  "type": "long", "logicalType": "timestamp-millis" }
+  ]
+}
+
+{
+  "type": "record",
+  "namespace": "indexer.events",
+  "name": "AddressActivityEvent",
+  "doc": "Emitted per (address, tx) so a watched address gets an ordered stream. A tx with distinct from/to yields two events, keyed by each.",
+  "fields": [
+    { "name": "eventId",    "type": "string" },
+    { "name": "eventType",  "type": "string" },         // TX_IN / TX_OUT / INTERNAL_IN ...
+    { "name": "chainId",    "type": "long" },
+    { "name": "address",    "type": "string" },         // the watched party (= partition key)
+    { "name": "direction",  "type": "string" },         // sent / received
+    { "name": "txHash",     "type": "string" },
+    { "name": "blockNum",   "type": "long" },
+    { "name": "counterparty","type": ["null", "string"], "default": null },
+    { "name": "valueWei",   "type": "string" },
+    { "name": "status",     "type": "int" },
+    { "name": "finality",   "type": "string" },
+    { "name": "emittedAt",  "type": "long", "logicalType": "timestamp-millis" }
+  ]
+}
+
+{
+  "type": "record",
+  "namespace": "indexer.events",
+  "name": "TokenTransferEvent",
+  "fields": [
+    { "name": "eventId",       "type": "string" },
+    { "name": "chainId",       "type": "long" },
+    { "name": "tokenAddr",     "type": "string" },      // partition key
+    { "name": "tokenStandard", "type": "string" },      // ERC20/721/1155
+    { "name": "from",          "type": "string" },
+    { "name": "to",            "type": "string" },
+    { "name": "amount",        "type": ["null", "string"], "default": null },
+    { "name": "tokenId",       "type": ["null", "string"], "default": null },
+    { "name": "txHash",        "type": "string" },
+    { "name": "blockNum",      "type": "long" },
+    { "name": "finality",      "type": "string" },
+    { "name": "emittedAt",     "type": "long", "logicalType": "timestamp-millis" }
+  ]
+}
+
+{
+  "type": "record",
+  "namespace": "indexer.events",
+  "name": "ReorgEvent",
+  "doc": "Tells clients a previously-emitted range is no longer canonical.",
+  "fields": [
+    { "name": "eventId",       "type": "string" },
+    { "name": "chainId",       "type": "long" },
+    { "name": "fromBlock",     "type": "long" },        // first orphaned block
+    { "name": "toBlock",       "type": "long" },        // last orphaned block
+    { "name": "orphanedHashes","type": { "type": "array", "items": "string" } },
+    { "name": "newHashes",     "type": { "type": "array", "items": "string" } },
+    { "name": "emittedAt",     "type": "long", "logicalType": "timestamp-millis" }
+  ]
+}

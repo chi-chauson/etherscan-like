@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blockchain-indexer-config
+  namespace: blockchain-indexer
+data:
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-broker-0.kafka.svc.cluster.local:9092,kafka-broker-1.kafka.svc.cluster.local:9092,kafka-broker-2.kafka.svc.cluster.local:9092"
+  ORACLE_JDBC_URL: "jdbc:oracle:thin:@//oracle-db.oracle.svc.cluster.local:1521/INDEXERDB"
+  PROVIDER_NAME: "stub"
+  INDEXER_CHAIN_ID: "1"
+  INDEXER_POLL_INTERVAL_MS: "12000"
+  INDEXER_MAX_BATCH: "50"
+  INDEXER_OUTBOX_RELAY_MS: "500"
+  INDEXER_INGESTION_ENABLED: "true"
+  JAVA_TOOL_OPTIONS: >-
+    -XX:+UseZGC
+    -XX:MaxRAMPercentage=75.0
+    -Dfile.encoding=UTF-8
+    -Djava.security.egd=file:/dev/./urandom

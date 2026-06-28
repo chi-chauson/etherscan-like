@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blockchain-indexer-ingress
+  namespace: blockchain-indexer
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # Rate limiting — adjust per your company's ingress-nginx config
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: blockchain-indexer.your-company.internal  # replace with actual hostname
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: blockchain-indexer
+                port:
+                  number: 8080
+  # TLS — configure with your company's certificate issuer
+  # tls:
+  #   - hosts:
+  #       - blockchain-indexer.your-company.internal
+  #     secretName: blockchain-indexer-tls
