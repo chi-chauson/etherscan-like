@@ -3,6 +3,7 @@ package com.indexer.evm.processing;
 import com.indexer.evm.repository.OutboxRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,6 +32,11 @@ public class OutboxRelay {
     private final KafkaTemplate<String, String> kafkaTemplate;
 
     @Scheduled(fixedDelayString = "${indexer.outbox.relay-interval-ms:500}")
+    @SchedulerLock(
+        name           = "OutboxRelay_relay",
+        lockAtMostFor  = "10s",    // batch of 100 rows should complete well under 10s
+        lockAtLeastFor = "200ms"   // minimum hold to avoid back-to-back starvation
+    )
     public void relay() {
         List<OutboxEntry> pending = outboxRepository.findUnpublished(BATCH_SIZE);
         if (pending.isEmpty()) return;
